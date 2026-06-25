@@ -1,0 +1,760 @@
+import javax.swing.*;
+import javax.swing.table.*;
+import javax.swing.border.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.awt.geom.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+
+public class StudentGradeManager extends JFrame {
+    static class Student {
+        String name;
+        ArrayList<Double> scores;
+        String id;
+
+        Student(String id, String name) {
+            this.id = id;
+            this.name = name;
+            this.scores = new ArrayList<>();
+        }
+
+        void addScore(double score) { scores.add(score); }
+
+        double average() {
+            if (scores.isEmpty()) return 0;
+            double sum = 0;
+            for (double s : scores) sum += s;
+            return sum / scores.size();
+        }
+
+        double highest() {
+            if (scores.isEmpty()) return 0;
+            return Collections.max(scores);
+        }
+
+        double lowest() {
+            if (scores.isEmpty()) return 0;
+            return Collections.min(scores);
+        }
+
+        String grade() {
+            double avg = average();
+            if (avg >= 90) return "A";
+            if (avg >= 80) return "B";
+            if (avg >= 70) return "C";
+            if (avg >= 60) return "D";
+            return "F";
+        }
+
+        String gradeColor() {
+            switch (grade()) {
+                case "A": return "#22c55e";
+                case "B": return "#3b82f6";
+                case "C": return "#f59e0b";
+                case "D": return "#f97316";
+                default:  return "#ef4444";
+            }
+        }
+    }
+
+    static final Color BG        = new Color(0x0F, 0x17, 0x2A);
+    static final Color SURFACE   = new Color(0x1A, 0x25, 0x3E);
+    static final Color CARD      = new Color(0x22, 0x30, 0x4D);
+    static final Color BORDER    = new Color(0x2E, 0x40, 0x60);
+    static final Color ACCENT    = new Color(0x6E, 0xE7, 0xB7);
+    static final Color ACCENT2   = new Color(0x38, 0xBD, 0xF8);
+    static final Color TEXT      = new Color(0xF0, 0xF4, 0xFF);
+    static final Color MUTED     = new Color(0x8A, 0x9B, 0xB5);
+    static final Color DANGER    = new Color(0xEF, 0x44, 0x44);
+    static final Color SUCCESS   = new Color(0x22, 0xC5, 0x5E);
+    static final Color WARN      = new Color(0xF5, 0x9E, 0x0B);
+
+    static final Font MONO  = new Font("Monospaced", Font.PLAIN, 13);
+    static final Font LABEL = new Font("SansSerif", Font.BOLD, 12);
+    static final Font BODY  = new Font("SansSerif", Font.PLAIN, 13);
+    static final Font HEAD  = new Font("SansSerif", Font.BOLD, 22);
+    static final Font STAT  = new Font("SansSerif", Font.BOLD, 28);
+
+    
+    ArrayList<Student> students = new ArrayList<>();
+    int idCounter = 1;
+
+    
+    DefaultTableModel tableModel;
+    JTable table;
+    JTextField nameField, scoreField;
+    JLabel avgLabel, highLabel, lowLabel, countLabel;
+    JPanel statsPanel;
+    JTextArea reportArea;
+
+    public StudentGradeManager() {
+        super("Student Grade Manager");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(1050, 720);
+        setMinimumSize(new Dimension(900, 600));
+        setLocationRelativeTo(null);
+        getContentPane().setBackground(BG);
+        setLayout(new BorderLayout(0, 0));
+
+        add(buildHeader(), BorderLayout.NORTH);
+
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
+                buildLeftPanel(), buildRightPanel());
+        split.setDividerLocation(420);
+        split.setDividerSize(2);
+        split.setBorder(null);
+        split.setBackground(BORDER);
+        add(split, BorderLayout.CENTER);
+
+        add(buildStatusBar(), BorderLayout.SOUTH);
+        refreshStats();
+    }
+
+    
+    JPanel buildHeader() {
+        JPanel p = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                GradientPaint gp = new GradientPaint(0, 0, new Color(0x0D, 0x1B, 0x3E),
+                        getWidth(), 0, new Color(0x0F, 0x2A, 0x2A));
+                g2.setPaint(gp);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setColor(BORDER);
+                g2.drawLine(0, getHeight()-1, getWidth(), getHeight()-1);
+                g2.dispose();
+            }
+        };
+        p.setPreferredSize(new Dimension(0, 64));
+
+        JLabel icon = new JLabel("◈");
+        icon.setFont(new Font("SansSerif", Font.BOLD, 26));
+        icon.setForeground(ACCENT);
+        icon.setBorder(new EmptyBorder(0, 24, 0, 10));
+
+        JLabel title = new JLabel("Student Grade Manager");
+        title.setFont(HEAD);
+        title.setForeground(TEXT);
+
+        JLabel sub = new JLabel("  — track, analyze, report");
+        sub.setFont(new Font("SansSerif", Font.ITALIC, 13));
+        sub.setForeground(MUTED);
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        left.setOpaque(false);
+        left.add(icon); left.add(title); left.add(sub);
+
+        // Class summary pill
+        countLabel = new JLabel("0 students");
+        countLabel.setFont(LABEL);
+        countLabel.setForeground(ACCENT);
+        countLabel.setBorder(new CompoundBorder(
+                new LineBorder(ACCENT, 1, true),
+                new EmptyBorder(4, 12, 4, 12)));
+        countLabel.setOpaque(false);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 20, 0));
+        right.setOpaque(false);
+        right.add(countLabel);
+
+        p.add(left, BorderLayout.CENTER);
+        p.add(right, BorderLayout.EAST);
+        return p;
+    }
+
+    
+    JPanel buildLeftPanel() {
+        JPanel p = new JPanel(new BorderLayout(0, 0));
+        p.setBackground(BG);
+
+        p.add(buildInputCard(), BorderLayout.NORTH);
+        p.add(buildTablePanel(), BorderLayout.CENTER);
+        return p;
+    }
+
+    JPanel buildInputCard() {
+        JPanel card = new JPanel() {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(SURFACE);
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setColor(BORDER);
+                g2.drawLine(0, getHeight()-1, getWidth(), getHeight()-1);
+                g2.dispose();
+            }
+        };
+        card.setLayout(new GridBagLayout());
+        card.setBorder(new EmptyBorder(18, 20, 18, 20));
+
+        GridBagConstraints gc = new GridBagConstraints();
+        gc.insets = new Insets(4, 4, 4, 4);
+        gc.fill = GridBagConstraints.HORIZONTAL;
+
+        // Section label
+        gc.gridx=0; gc.gridy=0; gc.gridwidth=4;
+        JLabel sec = styledLabel("ADD STUDENT", MUTED, LABEL);
+        sec.setBorder(new EmptyBorder(0, 0, 6, 0));
+        card.add(sec, gc);
+
+        // Name
+        gc.gridwidth=1; gc.gridy=1;
+        gc.gridx=0; card.add(styledLabel("Name", MUTED, BODY), gc);
+        gc.gridx=1; gc.weightx=1;
+        nameField = styledField();
+        nameField.setToolTipText("Enter student full name");
+        card.add(nameField, gc);
+
+        // Score
+        gc.gridx=2; gc.weightx=0;
+        card.add(styledLabel("Score", MUTED, BODY), gc);
+        gc.gridx=3; gc.weightx=0.5;
+        scoreField = styledField();
+        scoreField.setToolTipText("0 – 100");
+        card.add(scoreField, gc);
+
+        // Buttons
+        gc.gridy=2; gc.gridx=0; gc.gridwidth=2; gc.weightx=0;
+        JButton addStudentBtn = accentButton("+ Add Student", ACCENT, BG);
+        addStudentBtn.addActionListener(e -> addStudent());
+        card.add(addStudentBtn, gc);
+
+        gc.gridx=2; gc.gridwidth=1;
+        JButton addScoreBtn = accentButton("+ Add Score", ACCENT2, BG);
+        addScoreBtn.addActionListener(e -> addScoreToSelected());
+        card.add(addScoreBtn, gc);
+
+        gc.gridx=3;
+        JButton removeBtn = accentButton("Remove", DANGER, BG);
+        removeBtn.addActionListener(e -> removeStudent());
+        card.add(removeBtn, gc);
+
+        // Enter key support
+        ActionListener onEnter = e -> {
+            if (!nameField.getText().trim().isEmpty()) addStudent();
+            else addScoreToSelected();
+        };
+        scoreField.addActionListener(onEnter);
+
+        return card;
+    }
+
+    JPanel buildTablePanel() {
+        String[] cols = {"ID", "Name", "Scores", "Avg", "High", "Low", "Grade"};
+        tableModel = new DefaultTableModel(cols, 0) {
+            public boolean isCellEditable(int r, int c) { return false; }
+        };
+        table = new JTable(tableModel);
+        styleTable();
+
+        JScrollPane scroll = new JScrollPane(table);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(BG);
+        scroll.setBackground(BG);
+
+        JPanel p = new JPanel(new BorderLayout());
+        p.setBackground(BG);
+        p.setBorder(new EmptyBorder(0, 0, 0, 0));
+        p.add(scroll, BorderLayout.CENTER);
+        return p;
+    }
+
+    void styleTable() {
+        table.setBackground(BG);
+        table.setForeground(TEXT);
+        table.setFont(BODY);
+        table.setRowHeight(38);
+        table.setShowGrid(false);
+        table.setIntercellSpacing(new Dimension(0, 1));
+        table.setSelectionBackground(CARD);
+        table.setSelectionForeground(TEXT);
+        table.setFocusable(false);
+
+        JTableHeader h = table.getTableHeader();
+        h.setBackground(SURFACE);
+        h.setForeground(MUTED);
+        h.setFont(LABEL);
+        h.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER));
+        h.setReorderingAllowed(false);
+
+        // Column widths
+        int[] widths = {42, 130, 120, 58, 50, 50, 50};
+        for (int i = 0; i < widths.length; i++)
+            table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
+
+        // Grade cell renderer
+        table.getColumnModel().getColumn(6).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(
+                    JTable t, Object v, boolean sel, boolean foc, int row, int col) {
+                JLabel lbl = new JLabel(v == null ? "" : v.toString(), CENTER);
+                lbl.setFont(new Font("SansSerif", Font.BOLD, 14));
+                lbl.setOpaque(true);
+                String grade = v == null ? "" : v.toString();
+                Color gc, bg;
+                switch (grade) {
+                    case "A": gc = new Color(0x22,0xC5,0x5E); bg = new Color(0x05,0x2E,0x16); break;
+                    case "B": gc = new Color(0x38,0xBD,0xF8); bg = new Color(0x08,0x27,0x3D); break;
+                    case "C": gc = new Color(0xFB,0xBF,0x24); bg = new Color(0x28,0x20,0x08); break;
+                    case "D": gc = new Color(0xF9,0x73,0x16); bg = new Color(0x2E,0x14,0x05); break;
+                    default:  gc = new Color(0xEF,0x44,0x44); bg = new Color(0x2E,0x05,0x05);
+                }
+                lbl.setForeground(sel ? TEXT : gc);
+                lbl.setBackground(sel ? CARD : bg);
+                return lbl;
+            }
+        });
+
+        // Alternating row renderer for all other columns
+        DefaultTableCellRenderer altRenderer = new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(
+                    JTable t, Object v, boolean sel, boolean foc, int row, int col) {
+                super.getTableCellRendererComponent(t, v, sel, foc, row, col);
+                setBackground(sel ? CARD : (row % 2 == 0 ? BG : SURFACE));
+                setForeground(col == 0 ? MUTED : TEXT);
+                setFont(col == 0 ? MONO : BODY);
+                setBorder(new EmptyBorder(0, 10, 0, 10));
+                return this;
+            }
+        };
+        for (int i = 0; i < 6; i++)
+            table.getColumnModel().getColumn(i).setCellRenderer(altRenderer);
+    }
+
+    
+    JPanel buildRightPanel() {
+        JPanel p = new JPanel(new BorderLayout(0, 0));
+        p.setBackground(BG);
+        p.add(buildStatsPanel(), BorderLayout.NORTH);
+        p.add(buildReportPanel(), BorderLayout.CENTER);
+        return p;
+    }
+
+    JPanel buildStatsPanel() {
+        statsPanel = new JPanel(new GridLayout(1, 3, 8, 0));
+        statsPanel.setBackground(BG);
+        statsPanel.setBorder(new EmptyBorder(16, 16, 8, 16));
+
+        avgLabel  = buildStatCard("Class Average", "—", ACCENT2);
+        highLabel = buildStatCard("Highest Score", "—", SUCCESS);
+        lowLabel  = buildStatCard("Lowest Score",  "—", WARN);
+
+        statsPanel.add(avgLabel.getParent());
+        statsPanel.add(highLabel.getParent());
+        statsPanel.add(lowLabel.getParent());
+        return statsPanel;
+    }
+
+    JLabel buildStatCard(String title, String value, Color accent) {
+        JPanel card = new JPanel() {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(CARD);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                g2.setColor(accent.darker().darker());
+                g2.setStroke(new BasicStroke(1.5f));
+                g2.drawRoundRect(0, 0, getWidth()-1, getHeight()-1, 10, 10);
+                g2.dispose();
+            }
+        };
+        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
+        card.setBorder(new EmptyBorder(14, 14, 14, 14));
+        card.setOpaque(false);
+
+        JLabel t = new JLabel(title.toUpperCase());
+        t.setFont(new Font("SansSerif", Font.BOLD, 10));
+        t.setForeground(accent);
+        t.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel v = new JLabel(value);
+        v.setFont(STAT);
+        v.setForeground(TEXT);
+        v.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        card.add(t);
+        card.add(Box.createVerticalStrut(4));
+        card.add(v);
+
+        return v; // return value label for updates
+    }
+
+    JPanel buildReportPanel() {
+        JPanel p = new JPanel(new BorderLayout(0, 0));
+        p.setBackground(BG);
+
+        // Header row
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(SURFACE);
+        header.setBorder(new CompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER),
+                new EmptyBorder(10, 16, 10, 16)));
+
+        JLabel title = styledLabel("SUMMARY REPORT", MUTED, LABEL);
+        JButton refreshBtn = accentButton("↻ Refresh", ACCENT, BG);
+        refreshBtn.addActionListener(e -> generateReport());
+        refreshBtn.setFont(new Font("SansSerif", Font.BOLD, 11));
+
+        JButton exportBtn = accentButton("Export", ACCENT2, BG);
+        exportBtn.addActionListener(e -> exportReport());
+        exportBtn.setFont(new Font("SansSerif", Font.BOLD, 11));
+
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        btnRow.setOpaque(false);
+        btnRow.add(refreshBtn); btnRow.add(exportBtn);
+
+        header.add(title, BorderLayout.WEST);
+        header.add(btnRow, BorderLayout.EAST);
+
+        reportArea = new JTextArea();
+        reportArea.setEditable(false);
+        reportArea.setBackground(new Color(0x08, 0x0F, 0x1E));
+        reportArea.setForeground(ACCENT);
+        reportArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        reportArea.setCaretColor(ACCENT);
+        reportArea.setBorder(new EmptyBorder(12, 14, 12, 14));
+
+        JScrollPane scroll = new JScrollPane(reportArea);
+        scroll.setBorder(null);
+        scroll.getViewport().setBackground(new Color(0x08, 0x0F, 0x1E));
+
+        p.add(header, BorderLayout.NORTH);
+        p.add(scroll, BorderLayout.CENTER);
+
+        generateReport();
+        return p;
+    }
+
+    JPanel buildStatusBar() {
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 0));
+        bar.setBackground(SURFACE);
+        bar.setPreferredSize(new Dimension(0, 30));
+        bar.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, BORDER));
+        JLabel tip = styledLabel("Tip: Select a student and add extra scores with '+ Add Score'  •  Press Enter in Score field to submit", MUTED, new Font("SansSerif", Font.PLAIN, 11));
+        bar.add(tip);
+        return bar;
+    }
+
+    
+    void addStudent() {
+        String name = nameField.getText().trim();
+        String scoreText = scoreField.getText().trim();
+
+        if (name.isEmpty()) { shake(nameField); return; }
+
+        double score = -1;
+        if (!scoreText.isEmpty()) {
+            try {
+                score = Double.parseDouble(scoreText);
+                if (score < 0 || score > 100) throw new NumberFormatException();
+            } catch (NumberFormatException ex) {
+                shake(scoreField);
+                JOptionPane.showMessageDialog(this, "Score must be 0–100.", "Invalid Score", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+        }
+
+        Student s = new Student(String.format("S%03d", idCounter++), name);
+        if (score >= 0) s.addScore(score);
+        students.add(s);
+
+        refreshTable();
+        refreshStats();
+        generateReport();
+
+        nameField.setText("");
+        scoreField.setText("");
+        nameField.requestFocus();
+    }
+
+    void addScoreToSelected() {
+        int row = table.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(this, "Select a student from the table first.", "No Selection", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String scoreText = scoreField.getText().trim();
+        if (scoreText.isEmpty()) { shake(scoreField); return; }
+
+        try {
+            double score = Double.parseDouble(scoreText);
+            if (score < 0 || score > 100) throw new NumberFormatException();
+            students.get(row).addScore(score);
+            refreshTable();
+            refreshStats();
+            generateReport();
+            scoreField.setText("");
+            table.setRowSelectionInterval(row, row);
+        } catch (NumberFormatException ex) {
+            shake(scoreField);
+            JOptionPane.showMessageDialog(this, "Score must be 0–100.", "Invalid Score", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    void removeStudent() {
+        int row = table.getSelectedRow();
+        if (row < 0) return;
+        String name = students.get(row).name;
+        int ok = JOptionPane.showConfirmDialog(this,
+                "Remove " + name + "?", "Confirm", JOptionPane.YES_NO_OPTION);
+        if (ok == JOptionPane.YES_OPTION) {
+            students.remove(row);
+            refreshTable();
+            refreshStats();
+            generateReport();
+        }
+    }
+
+    
+    void refreshTable() {
+        tableModel.setRowCount(0);
+        for (Student s : students) {
+            StringBuilder sc = new StringBuilder();
+            for (int i = 0; i < s.scores.size(); i++) {
+                if (i > 0) sc.append(", ");
+                sc.append(String.format("%.0f", s.scores.get(i)));
+            }
+            tableModel.addRow(new Object[]{
+                s.id,
+                s.name,
+                sc.length() > 0 ? sc.toString() : "—",
+                s.scores.isEmpty() ? "—" : String.format("%.1f", s.average()),
+                s.scores.isEmpty() ? "—" : String.format("%.0f", s.highest()),
+                s.scores.isEmpty() ? "—" : String.format("%.0f", s.lowest()),
+                s.scores.isEmpty() ? "—" : s.grade()
+            });
+        }
+    }
+
+    void refreshStats() {
+        countLabel.setText(students.size() + (students.size() == 1 ? " student" : " students"));
+
+        if (students.isEmpty()) {
+            avgLabel.setText("—");
+            highLabel.setText("—");
+            lowLabel.setText("—");
+            return;
+        }
+
+        double totalAvg = 0, globalHigh = Double.MIN_VALUE, globalLow = Double.MAX_VALUE;
+        int counted = 0;
+        for (Student s : students) {
+            if (!s.scores.isEmpty()) {
+                totalAvg += s.average();
+                globalHigh = Math.max(globalHigh, s.highest());
+                globalLow  = Math.min(globalLow,  s.lowest());
+                counted++;
+            }
+        }
+        avgLabel.setText(counted > 0 ? String.format("%.1f", totalAvg / counted) : "—");
+        highLabel.setText(globalHigh == Double.MIN_VALUE ? "—" : String.format("%.0f", globalHigh));
+        lowLabel.setText(globalLow == Double.MAX_VALUE ? "—" : String.format("%.0f", globalLow));
+    }
+
+    void generateReport() {
+        StringBuilder sb = new StringBuilder();
+        String line = "═".repeat(60);
+        String thin = "─".repeat(60);
+
+        sb.append("╔").append(line).append("╗\n");
+        sb.append("║").append(center("  STUDENT GRADE REPORT", 60)).append("║\n");
+        sb.append("╚").append(line).append("╝\n\n");
+
+        if (students.isEmpty()) {
+            sb.append("  No students added yet.\n");
+            sb.append("  Use the form on the left to add students.\n");
+            reportArea.setText(sb.toString());
+            return;
+        }
+
+        // Class overview
+        double totalAvg = 0; int cnt = 0;
+        double gHigh = Double.MIN_VALUE, gLow = Double.MAX_VALUE;
+        int[] gradeDist = new int[5]; // A B C D F
+        for (Student s : students) {
+            if (!s.scores.isEmpty()) {
+                totalAvg += s.average(); cnt++;
+                gHigh = Math.max(gHigh, s.highest());
+                gLow  = Math.min(gLow,  s.lowest());
+                switch (s.grade()) {
+                    case "A": gradeDist[0]++; break;
+                    case "B": gradeDist[1]++; break;
+                    case "C": gradeDist[2]++; break;
+                    case "D": gradeDist[3]++; break;
+                    default:  gradeDist[4]++;
+                }
+            }
+        }
+
+        sb.append("  CLASS OVERVIEW\n").append("  ").append(thin).append("\n");
+        sb.append(String.format("  %-22s %d\n", "Total Students:", students.size()));
+        if (cnt > 0) {
+            sb.append(String.format("  %-22s %.2f\n", "Class Average:", totalAvg / cnt));
+            sb.append(String.format("  %-22s %.0f\n", "Highest Score:", gHigh));
+            sb.append(String.format("  %-22s %.0f\n\n", "Lowest Score:", gLow));
+
+            // Grade distribution bar chart
+            sb.append("  GRADE DISTRIBUTION\n").append("  ").append(thin).append("\n");
+            String[] grades = {"A", "B", "C", "D", "F"};
+            for (int i = 0; i < 5; i++) {
+                int bars = cnt > 0 ? (gradeDist[i] * 20 / cnt) : 0;
+                sb.append(String.format("  %s  %-20s  %d\n",
+                        grades[i], "▓".repeat(bars), gradeDist[i]));
+            }
+            sb.append("\n");
+        }
+
+        // Per-student detail
+        sb.append("  STUDENT DETAILS\n").append("  ").append(thin).append("\n");
+        sb.append(String.format("  %-6s %-18s %-8s %-8s %-8s %s\n",
+                "ID", "Name", "Avg", "High", "Low", "Grade"));
+        sb.append("  ").append(thin).append("\n");
+
+        // Sort by average desc
+        ArrayList<Student> sorted = new ArrayList<>(students);
+        sorted.sort((a, b) -> Double.compare(b.average(), a.average()));
+
+        for (Student s : sorted) {
+            if (s.scores.isEmpty()) {
+                sb.append(String.format("  %-6s %-18s %s\n", s.id, s.name, "(no scores)"));
+            } else {
+                sb.append(String.format("  %-6s %-18s %-8.1f %-8.0f %-8.0f  [%s]\n",
+                        s.id, truncate(s.name, 17),
+                        s.average(), s.highest(), s.lowest(), s.grade()));
+            }
+        }
+
+        sb.append("\n  ").append(thin).append("\n");
+        sb.append("  Report generated · ").append(java.time.LocalDateTime.now()
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))).append("\n");
+
+        reportArea.setText(sb.toString());
+        reportArea.setCaretPosition(0);
+    }
+
+    void exportReport() {
+        JFileChooser fc = new JFileChooser();
+        fc.setSelectedFile(new java.io.File("grade_report.txt"));
+        if (fc.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
+            try (java.io.PrintWriter pw = new java.io.PrintWriter(fc.getSelectedFile())) {
+                pw.print(reportArea.getText());
+                JOptionPane.showMessageDialog(this, "Report saved.", "Exported", JOptionPane.INFORMATION_MESSAGE);
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "Could not save file.", "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
+    JLabel styledLabel(String text, Color fg, Font f) {
+        JLabel l = new JLabel(text);
+        l.setForeground(fg);
+        l.setFont(f);
+        return l;
+    }
+
+    JTextField styledField() {
+        JTextField tf = new JTextField(10) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(CARD);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 6, 6);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+            @Override protected void paintBorder(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(isFocusOwner() ? ACCENT : BORDER);
+                g2.setStroke(new BasicStroke(1.5f));
+                g2.drawRoundRect(1, 1, getWidth()-2, getHeight()-2, 6, 6);
+                g2.dispose();
+            }
+        };
+        tf.setBackground(CARD);
+        tf.setForeground(TEXT);
+        tf.setCaretColor(ACCENT);
+        tf.setFont(BODY);
+        tf.setOpaque(false);
+        tf.setBorder(new EmptyBorder(6, 10, 6, 10));
+        return tf;
+    }
+
+    JButton accentButton(String text, Color fg, Color bg) {
+        JButton btn = new JButton(text) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(getModel().isPressed() ? fg.darker() : getModel().isRollover()
+                        ? new Color(fg.getRed(), fg.getGreen(), fg.getBlue(), 40) : new Color(0,0,0,0));
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 6, 6);
+                g2.setColor(fg);
+                g2.setStroke(new BasicStroke(1.3f));
+                g2.drawRoundRect(0, 0, getWidth()-1, getHeight()-1, 6, 6);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        btn.setForeground(fg);
+        btn.setFont(LABEL);
+        btn.setOpaque(false);
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btn.setBorder(new EmptyBorder(7, 14, 7, 14));
+        return btn;
+    }
+
+    void shake(JComponent c) {
+        Point origin = c.getLocation();
+        javax.swing.Timer t = new javax.swing.Timer(30, null);
+        int[] steps = {-6, 6, -4, 4, -2, 2, 0};
+        int[] i = {0};
+        t.addActionListener(e -> {
+            if (i[0] < steps.length) {
+                c.setLocation(origin.x + steps[i[0]], origin.y);
+                i[0]++;
+            } else {
+                c.setLocation(origin);
+                t.stop();
+            }
+        });
+        t.start();
+    }
+
+    String center(String s, int width) {
+        int pad = (width - s.length()) / 2;
+        return " ".repeat(Math.max(0, pad)) + s + " ".repeat(Math.max(0, width - s.length() - pad));
+    }
+
+    String truncate(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max - 1) + "…";
+    }
+
+    public static void main(String[] args) {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); }
+        catch (Exception ignored) {}
+
+        SwingUtilities.invokeLater(() -> {
+            StudentGradeManager mgr = new StudentGradeManager();
+            // Seed with demo data
+            String[][] demo = {
+                {"Alice Nguyen",   "92", "88", "95"},
+                {"Brian Chen",     "74", "81", "69"},
+                {"Clara Park",     "61", "58", "65"},
+                {"David Osei",     "85", "90", "78"},
+                {"Eva Müller",     "45", "52"},
+            };
+            for (String[] d : demo) {
+                Student s = new Student(String.format("S%03d", mgr.idCounter++), d[0]);
+                for (int i = 1; i < d.length; i++) s.addScore(Double.parseDouble(d[i]));
+                mgr.students.add(s);
+            }
+            mgr.refreshTable();
+            mgr.refreshStats();
+            mgr.generateReport();
+            mgr.setVisible(true);
+        });
+    }
+}
